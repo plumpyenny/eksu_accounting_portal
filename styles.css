@@ -306,11 +306,10 @@ th {
   font-size: 0.95rem;
   color: #555;
 }
-
 .creator-signature {
   font-family: 'Great Vibes', cursive;
   font-size: 1.9rem;
-  color: #111;
+  color: var(--eksu-crimson, #7a0c18);
   letter-spacing: 1px;
   margin-left: 6px;
 }
