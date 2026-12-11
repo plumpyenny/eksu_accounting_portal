@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EKSU Accounting Department Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="logo-badge crest" aria-label="EKSU Crest"></div>
+        <div class="logo-badge dept" aria-label="Accounting Department Logo"></div>
+        <div>
+          <div class="brand-title">EKSU Accounting Department Portal</div>
+          <div class="brand-subtitle">Student Payments, Dues &amp; Handout Entitlements</div>
+        </div>
+      </div>
+      <div id="headerActions" class="hidden">
+        <a href="admin.html" id="adminLinkBtn" class="btn btn-gold hidden">Admin Portal</a>
+        <button type="button" id="logoutBtn" class="btn btn-light">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <!-- AUTH SECTION -->
+    <section id="authSection" class="card">
+      <div class="tabs">
+        <button type="button" id="showLoginTab" class="tab-btn active">Sign In</button>
+        <button type="button" id="showRegisterTab" class="tab-btn">Student Registration</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm">
+        <h2 style="margin-bottom: 12px;">Portal Sign In</h2>
+        <div class="form-group">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" required placeholder="student@eksu.edu.ng or admin email" />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required placeholder="Enter your password" />
+        </div>
+        <button type="submit" class="btn btn-primary">Sign In</button>
+      </form>
+
+      <!-- STUDENT REGISTRATION FORM -->
+      <form id="registerForm" class="hidden">
+        <h2 style="margin-bottom: 6px;">Student Account Registration</h2>
+        <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">
+          Your full name and matriculation number must match the authorised student list.
+        </p>
+        <div class="form-group">
+          <label for="regFullName">Full Name</label>
+          <input type="text" id="regFullName" required placeholder="e.g. Adewale Oluwaseun" />
+        </div>
+        <div class="form-group">
+          <label for="regMatric">Matriculation Number</label>
+          <input type="text" id="regMatric" required placeholder="e.g. 2021/12345" />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">Email Address</label>
+          <input type="email" id="regEmail" required placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Create Password (min. 6 characters)</label>
+          <input type="password" id="regPassword" minlength="6" required placeholder="Create a strong password" />
+        </div>
+        <button type="submit" class="btn btn-primary">Create Student Account</button>
+      </form>
+    </section>
+
+    <!-- STUDENT DASHBOARD -->
+    <section id="studentDashboard" class="hidden">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <h2 id="studentWelcomeTitle">Welcome</h2>
+            <p id="studentMeta" style="font-size: 0.9rem; color: var(--text-muted);"></p>
+          </div>
+          <span class="badge badge-approved">Verified Student</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- AVAILABLE ITEMS -->
+        <div class="card">
+          <h3 style="margin-bottom: 12px;">Available Handouts &amp; Dues</h3>
+          <div id="itemsList">Loading items...</div>
+        </div>
+
+        <!-- PAYMENT SUBMISSION FORM -->
+        <div class="card">
+          <h3 style="margin-bottom: 12px;">Submit Payment Proof</h3>
+          <form id="paymentForm">
+            <div class="form-group">
+              <label for="paymentItemSelect">Select Item</label>
+              <select id="paymentItemSelect" required>
+                <option value="">-- Choose an item --</option>
+              </select>
+            </div>
+
+            <div id="itemBreakdownBox" class="alert hidden" style="background: var(--bg-ivory); color: var(--text-main); border-color: var(--border);">
+              <div><strong>Item Price:</strong> &#8358;<span id="calcPrice">0.00</span></div>
+              <div><strong>Portal Fee:</strong> &#8358;<span id="calcPortalFee">259.00</span></div>
+              <div><strong>Late Fee:</strong> &#8358;<span id="calcLateFee">0.00</span></div>
+              <div style="margin-top: 4px; font-size: 1rem;"><strong>Total Required:</strong> &#8358;<span id="calcTotal">0.00</span></div>
+              <hr style="margin: 8px 0; border: 0; border-top: 1px solid var(--border);" />
+              <div style="font-size: 0.85rem;">
+                <strong>Receiving Bank:</strong> <span id="bankNameText">-</span><br />
+                <strong>Account Name:</strong> <span id="bankAccountNameText">-</span><br />
+                <strong>Account Number:</strong> <span id="bankAccountNumberText">-</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="sendingAccountName">Sending Account Name</label>
+              <input type="text" id="sendingAccountName" required placeholder="Name on transfer receipt" />
+            </div>
+            <div class="form-group">
+              <label for="senderAccountNumber">Sender Account Number</label>
+              <input type="text" id="senderAccountNumber" required placeholder="Account number used to transfer" />
+            </div>
+            <div class="form-group">
+              <label for="amountSent">Amount Sent (&#8358;)</label>
+              <input type="number" step="0.01" id="amountSent" required placeholder="Exact total required" />
+            </div>
+            <div class="form-group">
+              <label for="paymentReason">Payment Note / Reference Details</label>
+              <input type="text" id="paymentReason" required placeholder="e.g. Transfer via OPay / bank narration" />
+            </div>
+            <button type="submit" class="btn btn-primary">Submit Payment</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- PAYMENT HISTORY & QR -->
+      <div class="card">
+        <h3 style="margin-bottom: 12px;">My Payment Submissions</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Item</th>
+                <th>Total Due</th>
+                <th>Status</th>
+                <th>Action / QR</th>
+              </tr>
+            </thead>
+            <tbody id="myPaymentsBody">
+              <tr><td colspan="5">Loading payments...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="qrDisplayPanel" class="qr-box hidden">
+          <strong id="qrTitle">Handout Collection QR Code</strong>
+          <div id="qrCanvasContainer"></div>
+          <code id="qrTokenText" style="word-break: break-all; font-size: 0.78rem;"></code>
+          <button type="button" id="closeQrBtn" class="btn btn-outline">Close QR</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    const sb = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+    let currentProfile = null;
+    let availableItems = [];
+
+    const el = (id) => document.getElementById(id);
+
+    function showAlert(msg, type = "error") {
+      const box = el("globalAlert");
+      box.textContent = msg;
+      box.className = `alert alert-${type === "success" ? "success" : "error"}`;
+      box.classList.remove("hidden");
+    }
+
+    function hideAlert() {
+      el("globalAlert").classList.add("hidden");
+    }
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString("en-NG", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    // Auth tab switching
+    el("showLoginTab").addEventListener("click", () => {
+      el("showLoginTab").classList.add("active");
+      el("showRegisterTab").classList.remove("active");
+      el("loginForm").classList.remove("hidden");
+      el("registerForm").classList.add("hidden");
+      hideAlert();
+    });
+
+    el("showRegisterTab").addEventListener("click", () => {
+      el("showRegisterTab").classList.add("active");
+      el("showLoginTab").classList.remove("active");
+      el("registerForm").classList.remove("hidden");
+      el("loginForm").classList.add("hidden");
+      hideAlert();
+    });
+
+    // Sign in
+    el("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const email = el("loginEmail").value.trim();
+      const password = el("loginPassword").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+      await loadSession();
+    });
+
+    // Student registration
+    el("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const full_name = el("regFullName").value.trim();
+      const matric_number = el("regMatric").value.trim();
+      const email = el("regEmail").value.trim();
+      const password = el("regPassword").value;
+
+      const { error } = await sb.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name,
+            matric_number,
+            role: "student"
+          }
+        }
+      });
+
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+
+      showAlert(
+        "Registration submitted! If email confirmation is enabled, check your inbox, then sign in with your credentials.",
+        "success"
+      );
+      el("registerForm").reset();
+      el("showLoginTab").click();
+    });
+
+    // Sign out
+    el("logoutBtn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      currentProfile = null;
+      el("studentDashboard").classList.add("hidden");
+      el("headerActions").classList.add("hidden");
+      el("authSection").classList.remove("hidden");
+      hideAlert();
+    });
+
+    function computeItemFees(item) {
+      const price = Number(item.price || 0);
+      const portalFee = Number(item.portal_fee ?? SUPABASE_CONFIG.defaultPortalFee);
+      const isExpired = item.has_expiry && item.expires_at && new Date() > new Date(item.expires_at);
+      const lateFee = isExpired ? Number(item.late_fee || 0) : 0;
+      const totalDue = price + portalFee + lateFee;
+      return { price, portalFee, lateFee, totalDue, isExpired };
+    }
+
+    function updateBreakdownUI() {
+      const selectedId = el("paymentItemSelect").value;
+      const item = availableItems.find((i) => i.id === selectedId);
+      if (!item) {
+        el("itemBreakdownBox").classList.add("hidden");
+        return;
+      }
+
+      const fees = computeItemFees(item);
+      const bank = Array.isArray(item.item_bank_accounts)
+        ? item.item_bank_accounts[0]
+        : item.item_bank_accounts;
+
+      el("calcPrice").textContent = formatMoney(fees.price);
+      el("calcPortalFee").textContent = formatMoney(fees.portalFee);
+      el("calcLateFee").textContent = formatMoney(fees.lateFee);
+      el("calcTotal").textContent = formatMoney(fees.totalDue);
+      el("amountSent").value = fees.totalDue.toFixed(2);
+
+      el("bankNameText").textContent = bank?.bank_name || "Not configured";
+      el("bankAccountNameText").textContent = bank?.account_name || "Not configured";
+      el("bankAccountNumberText").textContent = bank?.account_number || "Not configured";
+
+      el("itemBreakdownBox").classList.remove("hidden");
+    }
+
+    el("paymentItemSelect").addEventListener("change", updateBreakdownUI);
+
+    async function loadItems() {
+      const { data, error } = await sb
+        .from("payment_items")
+        .select(`
+          id, title, description, item_type, price, portal_fee,
+          has_expiry, expires_at, late_fee, is_available,
+          item_bank_accounts (bank_name, account_name, account_number)
+        `)
+        .eq("is_available", true)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        el("itemsList").innerHTML = `<p class="alert alert-error">${error.message}</p>`;
+        return;
+      }
+
+      availableItems = data || [];
+      const select = el("paymentItemSelect");
+      select.innerHTML = `<option value="">-- Choose an item --</option>`;
+
+      if (!availableItems.length) {
+        el("itemsList").innerHTML = `<p style="color: var(--text-muted);">No payment items are currently available.</p>`;
+        return;
+      }
+
+      el("itemsList").innerHTML = availableItems
+        .map((item) => {
+          const fees = computeItemFees(item);
+          select.innerHTML += `<option value="${item.id}">${item.title} (&#8358;${formatMoney(fees.totalDue)})</option>`;
+          return `
+            <div style="padding: 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px;">
+              <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <strong>${item.title}</strong>
+                <span class="badge badge-approved">${item.item_type === "handout" ? "Handout" : "Class Due"}</span>
+              </div>
+              <p style="font-size: 0.85rem; color: var(--text-muted); margin: 4px 0;">${item.description || ""}</p>
+              <div style="font-size: 0.86rem;">
+                Base: &#8358;${formatMoney(fees.price)} + Portal Fee: &#8358;${formatMoney(fees.portalFee)}
+                ${fees.lateFee > 0 ? ` + Late Fee: &#8358;${formatMoney(fees.lateFee)}` : ""}
+                — <strong>Total: &#8358;${formatMoney(fees.totalDue)}</strong>
+              </div>
+              ${item.has_expiry && item.expires_at
+                ? `<div style="font-size: 0.78rem; color: var(--warning); margin-top: 2px;">Deadline: ${new Date(item.expires_at).toLocaleString()}</div>`
+                : ""}
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    async function loadMyPayments() {
+      const { data, error } = await sb
+        .from("payments")
+        .select(`
+          id, reference_number, total_due_snapshot, status, rejection_reason, created_at,
+          payment_items (title, item_type)
+        `)
+        .order("created_at", { ascending: false });
+
+      const tbody = el("myPaymentsBody");
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="5">${error.message}</td></tr>`;
+        return;
+      }
+
+      if (!data || !data.length) {
+        tbody.innerHTML = `<tr><td colspan="5">No payment submissions yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data
+        .map((p) => {
+          const badgeClass =
+            p.status === "approved"
+              ? "badge-approved"
+              : p.status === "rejected"
+              ? "badge-rejected"
+              : "badge-pending";
+
+          let actionHtml = `<span style="color: var(--text-muted); font-size: 0.82rem;">Awaiting review</span>`;
+          if (p.status === "rejected") {
+            actionHtml = `<span style="color: var(--danger); font-size: 0.82rem;">${p.rejection_reason || "Rejected"}</span>`;
+          } else if (p.status === "approved" && p.payment_items?.item_type === "handout") {
+            actionHtml = `<button type="button" class="btn btn-gold" style="padding: 6px 10px; font-size: 0.8rem;" onclick="openHandoutQr('${p.id}', '${p.reference_number}')">View QR</button>`;
+          } else if (p.status === "approved") {
+            actionHtml = `<span style="color: var(--success); font-size: 0.82rem; font-weight: 600;">Cleared</span>`;
+          }
+
+          return `
+            <tr>
+              <td><code>${p.reference_number}</code></td>
+              <td>${p.payment_items?.title || "Item"}</td>
+              <td>&#8358;${formatMoney(p.total_due_snapshot)}</td>
+              <td><span class="badge ${badgeClass}">${p.status}</span></td>
+              <td>${actionHtml}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    window.openHandoutQr = async function (paymentId, refNumber) {
+      hideAlert();
+      const { data: token, error } = await sb.rpc("get_my_handout_qr", {
+        p_payment_id: paymentId
+      });
+
+      if (error || !token) {
+        showAlert(error?.message || "Unable to fetch handout QR code.", "error");
+        return;
+      }
+
+      const panel = el("qrDisplayPanel");
+      const container = el("qrCanvasContainer");
+      container.innerHTML = "";
+      new QRCode(container, {
+        text: token,
+        width: 180,
+        height: 180
+      });
+      el("qrTitle").textContent = `Handout QR — ${refNumber}`;
+      el("qrTokenText").textContent = token;
+      panel.classList.remove("hidden");
+    };
+
+    el("closeQrBtn").addEventListener("click", () => {
+      el("qrDisplayPanel").classList.add("hidden");
+      el("qrCanvasContainer").innerHTML = "";
+    });
+
+    el("paymentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+
+      const p_payment_item_id = el("paymentItemSelect").value;
+      const p_sending_account_name = el("sendingAccountName").value.trim();
+      const p_sender_account_number = el("senderAccountNumber").value.trim();
+      const p_amount_sent = Number(el("amountSent").value);
+      const p_reason = el("paymentReason").value.trim();
+
+      const { data, error } = await sb.rpc("submit_portal_payment", {
+        p_payment_item_id,
+        p_sending_account_name,
+        p_sender_account_number,
+        p_amount_sent,
+        p_reason
+      });
+
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+
+      const created = Array.isArray(data) ? data[0] : data;
+      showAlert(
+        `Payment submitted! Reference: ${created?.reference_number || "Generated"}`,
+        "success"
+      );
+      el("paymentForm").reset();
+      el("itemBreakdownBox").classList.add("hidden");
+      await loadMyPayments();
+    });
+
+    async function loadSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) {
+        el("authSection").classList.remove("hidden");
+        el("studentDashboard").classList.add("hidden");
+        el("headerActions").classList.add("hidden");
+        return;
+      }
+
+      const { data: profile, error } = await sb
+        .from("profiles")
+        .select("id, full_name, matric_number, role")
+        .eq("id", session.user.id)
+        .single();
+
+      if (error || !profile) {
+        showAlert("Signed in, but no student/admin profile row was found yet.", "error");
+        el("headerActions").classList.remove("hidden");
+        return;
+      }
+
+      currentProfile = profile;
+      el("headerActions").classList.remove("hidden");
+
+      if (profile.role !== "student") {
+        window.location.href = "admin.html";
+        return;
+      }
+
+      el("authSection").classList.add("hidden");
+      el("studentDashboard").classList.remove("hidden");
+      el("studentWelcomeTitle").textContent = `Welcome, ${profile.full_name}`;
+      el("studentMeta").textContent = `Matric No: ${profile.matric_number || "N/A"} • Role: Student`;
+
+      await Promise.all([loadItems(), loadMyPayments()]);
+    }
+
+    loadSession();
+  </script>
+</body>
+</html>

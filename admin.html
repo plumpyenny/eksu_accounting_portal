@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Portal — EKSU Accounting Department</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="logo-badge crest" aria-label="EKSU Crest"></div>
+        <div class="logo-badge dept" aria-label="Accounting Department Logo"></div>
+        <div>
+          <div class="brand-title">EKSU Accounting — Admin Oversight</div>
+          <div id="adminRoleSubtitle" class="brand-subtitle">Verifying administrator session...</div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button type="button" id="refreshAllBtn" class="btn btn-gold">Refresh Data</button>
+        <button type="button" id="logoutBtn" class="btn btn-light">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="globalAlert" class="alert hidden"></div>
+
+    <!-- NAVIGATION TABS -->
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="paymentsTab">Payments Review</button>
+      <button type="button" class="tab-btn" data-tab="itemsTab">Items &amp; Bank Accounts</button>
+      <button type="button" class="tab-btn" data-tab="qrScanTab">Handout QR Scan</button>
+      <button type="button" class="tab-btn" data-tab="rosterTab">Authorised Students</button>
+      <button type="button" class="tab-btn" data-tab="auditTab">Audit Logs</button>
+    </div>
+
+    <!-- 1. PAYMENTS REVIEW TAB -->
+    <section id="paymentsTab" class="tab-panel card">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+        <h2>Student Payment Submissions</h2>
+        <select id="paymentStatusFilter" style="width: auto; min-width: 170px;">
+          <option value="pending">Pending Review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="all">All Submissions</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ref &amp; Date</th>
+              <th>Student</th>
+              <th>Item</th>
+              <th>Sender &amp; Amount</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminPaymentsBody">
+            <tr><td colspan="6">Loading payments...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. ITEMS & BANK ACCOUNTS TAB -->
+    <section id="itemsTab" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2 id="itemFormHeading" style="margin-bottom: 12px;">Create Payment Item</h2>
+          <form id="itemForm">
+            <input type="hidden" id="editItemId" />
+            <div class="form-group">
+              <label for="itemTitle">Title</label>
+              <input type="text" id="itemTitle" required placeholder="e.g. ACC 301 Financial Accounting Handout" />
+            </div>
+            <div class="form-group">
+              <label for="itemDesc">Description</label>
+              <textarea id="itemDesc" rows="2" placeholder="Optional details for students"></textarea>
+            </div>
+            <div class="form-group" id="itemTypeGroup">
+              <label for="itemType">Item Type</label>
+              <select id="itemType">
+                <option value="handout">Handout (Generates QR on Approval)</option>
+                <option value="class_due">Class Due (No QR)</option>
+              </select>
+            </div>
+            <div class="grid-2" style="gap: 10px;">
+              <div class="form-group">
+                <label for="itemPrice">Item Price (&#8358;)</label>
+                <input type="number" step="0.01" min="0" id="itemPrice" required placeholder="2500" />
+              </div>
+              <div class="form-group">
+                <label for="itemPortalFee">Portal Fee (&#8358;)</label>
+                <input type="number" step="0.01" min="0" id="itemPortalFee" value="259" required />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="itemHasExpiry" style="width: auto;" />
+                Enable deadline &amp; late fee
+              </label>
+            </div>
+            <div id="expiryFields" class="grid-2 hidden" style="gap: 10px;">
+              <div class="form-group">
+                <label for="itemExpiresAt">Deadline Date &amp; Time</label>
+                <input type="datetime-local" id="itemExpiresAt" />
+              </div>
+              <div class="form-group">
+                <label for="itemLateFee">Late Fee (&#8358;)</label>
+                <input type="number" step="0.01" min="0" id="itemLateFee" value="1000" />
+              </div>
+            </div>
+
+            <div class="form-group" id="availabilityGroup" style="display: none;">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="itemIsAvailable" checked style="width: auto;" />
+                Item is visible &amp; open for student payment
+              </label>
+            </div>
+
+            <hr style="margin: 12px 0; border: 0; border-top: 1px solid var(--border);" />
+            <h3 style="font-size: 0.95rem; margin-bottom: 8px;">Receiving Bank Account</h3>
+
+            <div class="form-group">
+              <label for="bankName">Bank Name</label>
+              <input type="text" id="bankName" required placeholder="e.g. Access Bank / OPay" />
+            </div>
+            <div class="form-group">
+              <label for="accountName">Account Name</label>
+              <input type="text" id="accountName" required placeholder="Account holder name" />
+            </div>
+            <div class="form-group">
+              <label for="accountNumber">Account Number</label>
+              <input type="text" id="accountNumber" required placeholder="10-digit account number" />
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="submit" class="btn btn-primary" id="saveItemBtn">Create Item</button>
+              <button type="button" class="btn btn-outline hidden" id="cancelEditItemBtn">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 style="margin-bottom: 12px;">Existing Payment Items</h2>
+          <div id="adminItemsList">Loading items...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HANDOUT QR SCAN TAB -->
+    <section id="qrScanTab" class="tab-panel card hidden">
+      <h2 style="margin-bottom: 8px;">Handout QR Verification &amp; Collection</h2>
+      <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">
+        Scan a student's handout QR code with your camera or paste the QR token below to verify payment and mark the handout collected.
+      </p>
+
+      <div class="grid-2">
+        <div>
+          <div style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+            <button type="button" id="startCameraBtn" class="btn btn-primary">Start Camera Scanner</button>
+            <button type="button" id="stopCameraBtn" class="btn btn-outline hidden">Stop Camera</button>
+          </div>
+          <div id="qrReaderBox" style="width: 100%; max-width: 360px;"></div>
+        </div>
+
+        <div>
+          <form id="manualQrForm">
+            <div class="form-group">
+              <label for="manualQrToken">Manual QR Token Entry</label>
+              <input type="text" id="manualQrToken" required placeholder="Paste 64-character QR token" />
+            </div>
+            <button type="submit" class="btn btn-gold">Verify &amp; Mark Collected</button>
+          </form>
+
+          <div id="scanResultBox" class="alert hidden" style="margin-top: 14px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. AUTHORISED STUDENTS TAB -->
+    <section id="rosterTab" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h2 style="margin-bottom: 12px;">Add Authorised Student</h2>
+          <form id="addStudentForm">
+            <div class="form-group">
+              <label for="stuFullName">Full Name</label>
+              <input type="text" id="stuFullName" required placeholder="e.g. Adewale Oluwaseun" />
+            </div>
+            <div class="form-group">
+              <label for="stuMatric">Matriculation Number</label>
+              <input type="text" id="stuMatric" required placeholder="e.g. 2021/12345" />
+            </div>
+            <button type="submit" class="btn btn-primary">Add Student</button>
+          </form>
+
+          <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border);" />
+          <h3 style="font-size: 0.95rem; margin-bottom: 6px;">Bulk Add Students</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 8px;">
+            One student per line formatted as: <code>Full Name, Matric Number</code>
+          </p>
+          <form id="bulkStudentForm">
+            <div class="form-group">
+              <textarea id="bulkStudentText" rows="5" required placeholder="Adewale Oluwaseun, 2021/12345&#10;Chidinma Okafor, 2021/12346"></textarea>
+            </div>
+            <button type="submit" class="btn btn-gold">Import List</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+            <h2>Authorised Roster (<span id="rosterCount">0</span>)</h2>
+            <input type="text" id="rosterSearch" placeholder="Search name or matric..." style="max-width: 220px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Full Name</th>
+                  <th>Matric No</th>
+                  <th>Status</th>
+                  <th>Toggle</th>
+                </tr>
+              </thead>
+              <tbody id="rosterBody">
+                <tr><td colspan="4">Loading roster...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. AUDIT LOGS TAB -->
+    <section id="auditTab" class="tab-panel card hidden">
+      <h2 style="margin-bottom: 12px;">Administrator Audit Logs</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Admin</th>
+              <th>Action</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="auditLogsBody">
+            <tr><td colspan="4">Loading audit logs...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    const sb = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey);
+    let adminProfile = null;
+    let allItemsCache = [];
+    let allRosterCache = [];
+    let html5QrScanner = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function showAlert(msg, type = "error") {
+      const box = el("globalAlert");
+      box.textContent = msg;
+      box.className = `alert alert-${type === "success" ? "success" : "error"}`;
+      box.classList.remove("hidden");
+    }
+
+    function hideAlert() {
+      el("globalAlert").classList.add("hidden");
+    }
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString("en-NG", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function formatRoleLabel(role) {
+      const map = {
+        department_governor: "Department Governor",
+        department_deputy_governor: "Deputy Governor",
+        co_administrator: "Co-Administrator"
+      };
+      return map[role] || role;
+    }
+
+    // Tab navigation
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+        btn.classList.add("active");
+        el(btn.dataset.tab).classList.remove("hidden");
+        hideAlert();
+      });
+    });
+
+    el("logoutBtn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      window.location.href = "index.html";
+    });
+
+    el("refreshAllBtn").addEventListener("click", async () => {
+      hideAlert();
+      await loadAllAdminData();
+      showAlert("Dashboard data refreshed.", "success");
+    });
+
+    // ================= 1. PAYMENTS REVIEW =================
+    async function loadPayments() {
+      const filter = el("paymentStatusFilter").value;
+      let query = sb
+        .from("payments")
+        .select(`
+          id, reference_number, student_name_snapshot, matric_number_snapshot,
+          sending_account_name, sender_account_number, amount_sent, total_due_snapshot,
+          reason, status, rejection_reason, created_at,
+          payment_items (title, item_type)
+        `)
+        .order("created_at", { ascending: false });
+
+      if (filter !== "all") {
+        query = query.eq("status", filter);
+      }
+
+      const { data, error } = await query;
+      const tbody = el("adminPaymentsBody");
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="6">${error.message}</td></tr>`;
+        return;
+      }
+
+      if (!data || !data.length) {
+        tbody.innerHTML = `<tr><td colspan="6">No payments found for this filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data
+        .map((p) => {
+          const badgeClass =
+            p.status === "approved"
+              ? "badge-approved"
+              : p.status === "rejected"
+              ? "badge-rejected"
+              : "badge-pending";
+
+          const actionsHtml =
+            p.status === "pending"
+              ? `
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary" style="padding: 6px 10px; font-size: 0.8rem;" onclick="approvePayment('${p.id}')">Approve</button>
+                  <button type="button" class="btn btn-danger" style="padding: 6px 10px; font-size: 0.8rem;" onclick="rejectPayment('${p.id}')">Reject</button>
+                </div>
+              `
+              : p.status === "rejected"
+              ? `<span style="font-size: 0.8rem; color: var(--danger);">Reason: ${p.rejection_reason || "-"}</span>`
+              : `<span style="font-size: 0.8rem; color: var(--success); font-weight: 600;">Verified</span>`;
+
+          return `
+            <tr>
+              <td>
+                <code>${p.reference_number}</code><br />
+                <span style="font-size: 0.76rem; color: var(--text-muted);">${new Date(p.created_at).toLocaleString()}</span>
+              </td>
+              <td>
+                <strong>${p.student_name_snapshot}</strong><br />
+                <span style="font-size: 0.82rem;">${p.matric_number_snapshot}</span>
+              </td>
+              <td>
+                ${p.payment_items?.title || "Item"}<br />
+                <span style="font-size: 0.76rem; color: var(--text-muted);">${p.payment_items?.item_type || ""}</span>
+              </td>
+              <td>
+                <strong>&#8358;${formatMoney(p.amount_sent)}</strong> (Due: &#8358;${formatMoney(p.total_due_snapshot)})<br />
+                <span style="font-size: 0.8rem;">${p.sending_account_name} (${p.sender_account_number})</span><br />
+                <span style="font-size: 0.78rem; color: var(--text-muted);">Note: ${p.reason}</span>
+              </td>
+              <td><span class="badge ${badgeClass}">${p.status}</span></td>
+              <td>${actionsHtml}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    el("paymentStatusFilter").addEventListener("change", loadPayments);
+
+    window.approvePayment = async function (paymentId) {
+      hideAlert();
+      if (!confirm("Approve this payment now?")) return;
+      const { data, error } = await sb.rpc("approve_portal_payment", {
+        p_payment_id: paymentId
+      });
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+      showAlert(data?.message || "Payment approved.", "success");
+      await Promise.all([loadPayments(), loadAuditLogs()]);
+    };
+
+    window.rejectPayment = async function (paymentId) {
+      hideAlert();
+      const reason = prompt("Enter the reason for rejecting this payment:");
+      if (reason === null) return;
+      if (!reason.trim()) {
+        showAlert("A rejection reason is required.", "error");
+        return;
+      }
+      const { data, error } = await sb.rpc("reject_portal_payment", {
+        p_payment_id: paymentId,
+        p_rejection_reason: reason.trim()
+      });
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+      showAlert(data?.message || "Payment rejected.", "success");
+      await Promise.all([loadPayments(), loadAuditLogs()]);
+    };
+
+    // ================= 2. ITEMS & BANK ACCOUNTS =================
+    el("itemHasExpiry").addEventListener("change", () => {
+      el("expiryFields").classList.toggle("hidden", !el("itemHasExpiry").checked);
+    });
+
+    function resetItemForm() {
+      el("itemForm").reset();
+      el("editItemId").value = "";
+      el("itemPortalFee").value = SUPABASE_CONFIG.defaultPortalFee;
+      el("itemLateFee").value = 1000;
+      el("expiryFields").classList.add("hidden");
+      el("itemTypeGroup").style.display = "block";
+      el("availabilityGroup").style.display = "none";
+      el("itemFormHeading").textContent = "Create Payment Item";
+      el("saveItemBtn").textContent = "Create Item";
+      el("cancelEditItemBtn").classList.add("hidden");
+    }
+
+    el("cancelEditItemBtn").addEventListener("click", resetItemForm);
+
+    window.startEditItem = function (itemId) {
+      const item = allItemsCache.find((i) => i.id === itemId);
+      if (!item) return;
+      const bank = Array.isArray(item.item_bank_accounts)
+        ? item.item_bank_accounts[0]
+        : item.item_bank_accounts;
+
+      el("editItemId").value = item.id;
+      el("itemTitle").value = item.title;
+      el("itemDesc").value = item.description || "";
+      el("itemPrice").value = item.price;
+      el("itemPortalFee").value = item.portal_fee ?? SUPABASE_CONFIG.defaultPortalFee;
+      el("itemHasExpiry").checked = !!item.has_expiry;
+      el("expiryFields").classList.toggle("hidden", !item.has_expiry);
+      if (item.expires_at) {
+        const dt = new Date(item.expires_at);
+        const localIso = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16);
+        el("itemExpiresAt").value = localIso;
+      } else {
+        el("itemExpiresAt").value = "";
+      }
+      el("itemLateFee").value = item.late_fee ?? 1000;
+      el("itemIsAvailable").checked = !!item.is_available;
+
+      el("bankName").value = bank?.bank_name || "";
+      el("accountName").value = bank?.account_name || "";
+      el("accountNumber").value = bank?.account_number || "";
+
+      el("itemTypeGroup").style.display = "none";
+      el("availabilityGroup").style.display = "block";
+      el("itemFormHeading").textContent = "Edit Payment Item";
+      el("saveItemBtn").textContent = "Save Changes";
+      el("cancelEditItemBtn").classList.remove("hidden");
+    };
+
+    el("itemForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+
+      const editId = el("editItemId").value;
+      const p_title = el("itemTitle").value.trim();
+      const p_description = el("itemDesc").value.trim();
+      const p_price = Number(el("itemPrice").value);
+      const p_portal_fee = Number(el("itemPortalFee").value);
+      const p_has_expiry = el("itemHasExpiry").checked;
+      const rawExp = el("itemExpiresAt").value;
+      const p_expires_at = p_has_expiry && rawExp ? new Date(rawExp).toISOString() : null;
+      const p_late_fee = p_has_expiry ? Number(el("itemLateFee").value || 0) : 0;
+      const p_bank_name = el("bankName").value.trim();
+      const p_account_name = el("accountName").value.trim();
+      const p_account_number = el("accountNumber").value.trim();
+
+      if (!editId) {
+        const p_item_type = el("itemType").value;
+        const { error } = await sb.rpc("create_payment_item", {
+          p_title,
+          p_description,
+          p_item_type,
+          p_price,
+          p_has_expiry,
+          p_expires_at,
+          p_late_fee,
+          p_bank_name,
+          p_account_name,
+          p_account_number,
+          p_portal_fee
+        });
+        if (error) {
+          showAlert(error.message, "error");
+          return;
+        }
+        showAlert("Payment item created successfully.", "success");
+      } else {
+        const p_is_available = el("itemIsAvailable").checked;
+        const { error } = await sb.rpc("update_payment_item", {
+          p_item_id: editId,
+          p_title,
+          p_description,
+          p_price,
+          p_has_expiry,
+          p_expires_at,
+          p_late_fee,
+          p_is_available,
+          p_bank_name,
+          p_account_name,
+          p_account_number,
+          p_portal_fee
+        });
+        if (error) {
+          showAlert(error.message, "error");
+          return;
+        }
+        showAlert("Payment item updated successfully.", "success");
+      }
+
+      resetItemForm();
+      await loadAdminItems();
+    });
+
+    async function loadAdminItems() {
+      const { data, error } = await sb
+        .from("payment_items")
+        .select(`
+          id, title, description, item_type, price, portal_fee,
+          has_expiry, expires_at, late_fee, is_available, created_at,
+          item_bank_accounts (bank_name, account_name, account_number)
+        `)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        el("adminItemsList").innerHTML = `<p class="alert alert-error">${error.message}</p>`;
+        return;
+      }
+
+      allItemsCache = data || [];
+      if (!allItemsCache.length) {
+        el("adminItemsList").innerHTML = `<p style="color: var(--text-muted);">No items created yet.</p>`;
+        return;
+      }
+
+      el("adminItemsList").innerHTML = allItemsCache
+        .map((item) => {
+          const bank = Array.isArray(item.item_bank_accounts)
+            ? item.item_bank_accounts[0]
+            : item.item_bank_accounts;
+          return `
+            <div style="padding: 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <strong>${item.title}</strong>
+                <span class="badge ${item.is_available ? "badge-approved" : "badge-rejected"}">
+                  ${item.is_available ? "Open" : "Closed"}
+                </span>
+              </div>
+              <div style="font-size: 0.85rem; margin: 4px 0;">
+                Type: <strong>${item.item_type}</strong> • Price: &#8358;${formatMoney(item.price)} + Portal Fee: &#8358;${formatMoney(item.portal_fee)}
+              </div>
+              <div style="font-size: 0.82rem; color: var(--text-muted);">
+                Bank: ${bank?.bank_name || "-"} | ${bank?.account_name || "-"} (${bank?.account_number || "-"})
+              </div>
+              <div style="margin-top: 8px;">
+                <button type="button" class="btn btn-outline" style="padding: 5px 10px; font-size: 0.8rem;" onclick="startEditItem('${item.id}')">Edit Item</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // ================= 3. HANDOUT QR SCANNER =================
+    async function verifyQrToken(token) {
+      const box = el("scanResultBox");
+      box.classList.remove("hidden", "alert-success", "alert-error");
+
+      const { data, error } = await sb.rpc("scan_handout_qr", {
+        p_qr_token: token.trim()
+      });
+
+      if (error) {
+        box.className = "alert alert-error";
+        box.textContent = error.message;
+        return;
+      }
+
+      if (data?.success) {
+        box.className = "alert alert-success";
+        box.innerHTML = `
+          <strong>${data.message}</strong><br />
+          Student: ${data.student_name} (${data.matric_number})<br />
+          Handout: ${data.item_title}<br />
+          Ref: <code>${data.reference_number}</code>
+        `;
+        await loadAuditLogs();
+      } else {
+        box.className = "alert alert-error";
+        box.innerHTML = `
+          <strong>${data?.message || "Verification failed."}</strong><br />
+          Student: ${data?.student_name || "-"} (${data?.matric_number || "-"})<br />
+          Handout: ${data?.item_title || "-"}
+        `;
+      }
+    }
+
+    el("manualQrForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await verifyQrToken(el("manualQrToken").value);
+    });
+
+    el("startCameraBtn").addEventListener("click", async () => {
+      try {
+        html5QrScanner = new Html5Qrcode("qrReaderBox");
+        el("startCameraBtn").classList.add("hidden");
+        el("stopCameraBtn").classList.remove("hidden");
+
+        await html5QrScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          async (decodedText) => {
+            el("manualQrToken").value = decodedText;
+            await verifyQrToken(decodedText);
+            if (html5QrScanner) {
+              await html5QrScanner.stop();
+              el("startCameraBtn").classList.remove("hidden");
+              el("stopCameraBtn").classList.add("hidden");
+            }
+          }
+        );
+      } catch (err) {
+        showAlert("Camera unavailable: " + err.message, "error");
+        el("startCameraBtn").classList.remove("hidden");
+        el("stopCameraBtn").classList.add("hidden");
+      }
+    });
+
+    el("stopCameraBtn").addEventListener("click", async () => {
+      if (html5QrScanner) {
+        await html5QrScanner.stop();
+      }
+      el("startCameraBtn").classList.remove("hidden");
+      el("stopCameraBtn").classList.add("hidden");
+    });
+
+    // ================= 4. AUTHORISED STUDENTS ROSTER =================
+    async function loadRoster() {
+      const { data, error } = await sb
+        .from("authorized_students")
+        .select("id, full_name, matric_number, active, created_at")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        el("rosterBody").innerHTML = `<tr><td colspan="4">${error.message}</td></tr>`;
+        return;
+      }
+
+      allRosterCache = data || [];
+      renderRoster();
+    }
+
+    function renderRoster() {
+      const q = el("rosterSearch").value.trim().toLowerCase();
+      const filtered = allRosterCache.filter(
+        (s) =>
+          s.full_name.toLowerCase().includes(q) ||
+          s.matric_number.toLowerCase().includes(q)
+      );
+      el("rosterCount").textContent = allRosterCache.length;
+
+      if (!filtered.length) {
+        el("rosterBody").innerHTML = `<tr><td colspan="4">No matching students found.</td></tr>`;
+        return;
+      }
+
+      el("rosterBody").innerHTML = filtered
+        .map(
+          (s) => `
+          <tr>
+            <td>${s.full_name}</td>
+            <td><code>${s.matric_number}</code></td>
+            <td>
+              <span class="badge ${s.active ? "badge-approved" : "badge-rejected"}">
+                ${s.active ? "Active" : "Inactive"}
+              </span>
+            </td>
+            <td>
+              <button type="button" class="btn btn-outline" style="padding: 4px 8px; font-size: 0.78rem;" onclick="toggleStudentActive('${s.id}', ${!s.active})">
+                ${s.active ? "Deactivate" : "Activate"}
+              </button>
+            </td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    el("rosterSearch").addEventListener("input", renderRoster);
+
+    window.toggleStudentActive = async function (id, newState) {
+      const { error } = await sb
+        .from("authorized_students")
+        .update({ active: newState })
+        .eq("id", id);
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+      await loadRoster();
+    };
+
+    el("addStudentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const full_name = el("stuFullName").value.trim();
+      const matric_number = el("stuMatric").value.trim().toUpperCase();
+
+      const { error } = await sb
+        .from("authorized_students")
+        .insert([{ full_name, matric_number, active: true }]);
+
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+      showAlert("Student added to authorised list.", "success");
+      el("addStudentForm").reset();
+      await loadRoster();
+    });
+
+    el("bulkStudentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const lines = el("bulkStudentText")
+        .value.split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      const rows = [];
+      for (const line of lines) {
+        const parts = line.split(",");
+        if (parts.length < 2) {
+          showAlert(`Invalid line format: "${line}". Use: Full Name, Matric Number`, "error");
+          return;
+        }
+        const matric_number = parts.pop().trim().toUpperCase();
+        const full_name = parts.join(",").trim();
+        if (!full_name || !matric_number) {
+          showAlert(`Missing name or matric on line: "${line}"`, "error");
+          return;
+        }
+        rows.push({ full_name, matric_number, active: true });
+      }
+
+      const { error } = await sb
+        .from("authorized_students")
+        .upsert(rows, { onConflict: "matric_number" });
+
+      if (error) {
+        showAlert(error.message, "error");
+        return;
+      }
+
+      showAlert(`Imported ${rows.length} student record(s).`, "success");
+      el("bulkStudentForm").reset();
+      await loadRoster();
+    });
+
+    // ================= 5. AUDIT LOGS =================
+    async function loadAuditLogs() {
+      const { data, error } = await sb
+        .from("admin_audit_logs")
+        .select(`
+          id, action, record_type, details, created_at,
+          profiles (full_name, role)
+        `)
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      const tbody = el("auditLogsBody");
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="4">${error.message}</td></tr>`;
+        return;
+      }
+
+      if (!data || !data.length) {
+        tbody.innerHTML = `<tr><td colspan="4">No audit events recorded yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data
+        .map(
+          (log) => `
+          <tr>
+            <td style="font-size: 0.8rem;">${new Date(log.created_at).toLocaleString()}</td>
+            <td>
+              <strong>${log.profiles?.full_name || "Admin"}</strong><br />
+              <span style="font-size: 0.76rem; color: var(--text-muted);">${formatRoleLabel(log.profiles?.role || "")}</span>
+            </td>
+            <td><code>${log.action}</code></td>
+            <td><code style="font-size: 0.78rem;">${JSON.stringify(log.details)}</code></td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    async function loadAllAdminData() {
+      await Promise.all([
+        loadPayments(),
+        loadAdminItems(),
+        loadRoster(),
+        loadAuditLogs()
+      ]);
+    }
+
+    // ================= INITIALIZE ADMIN SESSION =================
+    async function initAdmin() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) {
+        window.location.href = "index.html";
+        return;
+      }
+
+      const { data: profile, error } = await sb
+        .from("profiles")
+        .select("id, full_name, role")
+        .eq("id", session.user.id)
+        .single();
+
+      if (error || !profile || profile.role === "student") {
+        window.location.href = "index.html";
+        return;
+      }
+
+      adminProfile = profile;
+      el("adminRoleSubtitle").textContent = `${profile.full_name} • ${formatRoleLabel(profile.role)}`;
+      await loadAllAdminData();
+    }
+
+    initAdmin();
+  </script>
+</body>
+</html>
